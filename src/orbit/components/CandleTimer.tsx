@@ -9,8 +9,10 @@ import {
   Play,
 } from "lucide-react";
 import type { AutoCaptureMode, Timeframe, TradeSignal } from "../types/trading";
+import { getNaturalCycle, type NaturalCycleRecord } from "../utils/natural-cycle";
 
 interface CandleTimerProps {
+  naturalRecord?: NaturalCycleRecord;
   broker: "POCKET_OPTION" | "AVALON";
   avalonMinutes: number;
   entryLeadSeconds: number;
@@ -35,6 +37,7 @@ interface CandleTimerProps {
 }
 
 export function CandleTimer({
+  naturalRecord,
   broker,
   avalonMinutes,
   entryLeadSeconds,
@@ -58,14 +61,16 @@ export function CandleTimer({
   onToggleRobot,
 }: CandleTimerProps) {
   const isAvalon = broker === "AVALON";
-  const isCycle = !isAvalon && autoMode === "CICLO_5M_V4_V5";
+  const isNatural = !isAvalon && timeframe === "M15";
+  const natural = isNatural ? getNaturalCycle(Date.now()) : null;
+  const isCycle = !isAvalon && !isNatural && autoMode === "CICLO_5M_V4_V5";
   const timeframeMinutes = isAvalon ? avalonMinutes : Number(timeframe.slice(1));
   const timeframeLabel = `${timeframeMinutes}m`;
   const totalCandleSeconds = timeframeMinutes * 60;
   const effectiveWindowSeconds = isCycle ? m1SecondsRemaining : secondsRemaining;
   const isInTriggerWindow =
     isRobotRunning &&
-    (isCycle
+    (isNatural ? natural?.observing && naturalRecord?.result === "OBSERVANDO" : isCycle
       ? cycleCandleIndex === 4 && m1SecondsRemaining <= triggerSeconds
       : secondsRemaining <= triggerSeconds);
 
@@ -86,6 +91,12 @@ export function CandleTimer({
   if (isRobotRunning) {
     if (!autoCapture) {
       statusLabel = "Automação pausada";
+    } else if (isNatural) {
+      statusLabel = naturalRecord?.result === "COMPRA" || naturalRecord?.result === "VENDA"
+        ? "Evento registrado · próximo ciclo em breve"
+        : naturalRecord?.result === "SEM_EVENTO"
+        ? "Ciclo encerrado · nenhum evento identificado"
+        : natural?.observing ? "Observando vela anterior" : "Aguardando próximo marco M15";
     } else if (isAvalon) {
       statusLabel = `Avalon M${avalonMinutes} · Setas brancas`;
     } else if (isCycle) {
@@ -122,7 +133,7 @@ export function CandleTimer({
         <div className="flex items-center gap-2 text-xs font-medium text-orbit-muted">
           <Clock className="w-3.5 h-3.5 text-orbit-muted shrink-0" />
           <span>
-            {isAvalon ? `Avalon Broker · Vela M${avalonMinutes}` : isCycle
+            {isNatural ? "M15 · Relógio natural (:00 / :15 / :30 / :45)" : isAvalon ? `Avalon Broker · Vela M${avalonMinutes}` : isCycle
               ? `Ciclo ${timeframeLabel} (4ª → 5ª vela) · ${isRobotRunning ? `${timeframe} ${cycleCandleIndex}/5` : "parado"}`
               : `Fechamento da vela ${timeframe}`}
           </span>
@@ -132,7 +143,7 @@ export function CandleTimer({
           <div className="flex items-center gap-1.5 text-xs font-semibold text-orbit-warning-text">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             <span>
-              {isCycle
+              {isNatural ? `Observação (${natural?.observationSecondsRemaining}s)` : isCycle
                 ? `Avaliando 4ª vela (${effectiveWindowSeconds}s)`
                 : `Janela de checagem (${secondsRemaining}s)`}
             </span>
@@ -158,7 +169,12 @@ export function CandleTimer({
         </span>
 
         <div className="text-right text-xs text-orbit-muted">
-          {isCycle || isAvalon ? (
+          {isNatural && natural ? (
+            <div className="space-y-0.5">
+              <div>Próximo ciclo: <strong className="text-orbit-text-strong font-mono">{new Date(natural.nextStartMs).toLocaleTimeString("pt-BR")}</strong></div>
+              <div>Referência: <strong className="text-orbit-text-strong font-mono">{new Date(natural.referenceOpenAtMs).toLocaleTimeString("pt-BR")} → {new Date(natural.startedAtMs).toLocaleTimeString("pt-BR")}</strong></div>
+            </div>
+          ) : isCycle || isAvalon ? (
             <div className="space-y-0.5">
               <div>
                 {isAvalon ? "Entrada próxima vela" : "Entrada 5ª vela"}:{" "}
@@ -200,7 +216,7 @@ export function CandleTimer({
       {isRobotRunning && (
         <p className={`mt-2 text-center text-[11px] ${isExtensionConnected ? "text-orbit-positive-hover" : "text-orbit-warning-text"}`}>
           {isExtensionConnected
-            ? `Entrada automática pela extensão · 4 velas ${timeframe} → entrada na 5ª`
+            ? isNatural ? "Extensão conectada · evento na vela anterior" : `Entrada automática pela extensão · 4 velas ${timeframe} → entrada na 5ª`
             : "Extensão não detectada: ative-a para o robô clicar na corretora"}
         </p>
       )}
@@ -242,7 +258,7 @@ export function CandleTimer({
         <div className="mt-4 pt-3 border-t border-orbit-on-color/10 text-xs font-medium text-orbit-warning-light flex items-center gap-2">
           <span className="w-3.5 h-3.5 border-2 border-orbit-warning-text border-t-transparent rounded-full animate-spin shrink-0" />
           <span>
-            {isCycle
+            {isNatural ? "Verificando a vela M15 anterior..." : isCycle
               ? `Avaliando 4 velas ${timeframe} + contexto visível (RET+FE)...`
               : "Verificando confluência RET e REV + FE..."}
           </span>

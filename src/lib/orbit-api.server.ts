@@ -391,16 +391,19 @@ export const app = createShimApp();
         candleElapsedSec,
         candleTotalSec,
         currentSlotAlreadyEntered,
+        naturalCycleM15,
+        referenceCloseAtMs,
       } = req.body ?? {};
       const parsedTf = parseValidTimeframe(timeframe);
       const validTimeframe = parsedTf?.label || null;
       const tfMinutes = parsedTf?.minutes || 1;
       const isAvalon =
         broker === "AVALON" || operationalMode === "SETA_BRANCA_M1";
+      const isNaturalM15 = !isAvalon && validTimeframe === "M15" && naturalCycleM15 === true;
       const validOpMode: "OPERACIONAL_V4_V5" | "SELETIVO" | "SETA_BRANCA_M1" =
         isAvalon
           ? "SETA_BRANCA_M1"
-          : operationalMode === "OPERACIONAL_V4_V5"
+          : !isNaturalM15 && operationalMode === "OPERACIONAL_V4_V5"
           ? "OPERACIONAL_V4_V5"
           : "SELETIVO";
       if (!validTimeframe) {
@@ -433,7 +436,9 @@ export const app = createShimApp();
           : "";
 
       const quickPrompt =
-        validOpMode === "SETA_BRANCA_M1"
+        isNaturalM15
+          ? `Ciclo natural M15: observe SOMENTE a vela imediatamente anterior, fechada no marco ${Number.isFinite(referenceCloseAtMs) ? new Date(referenceCloseAtMs).toISOString() : "natural de 15 minutos"}. A vela atual recém-aberta NÃO é referência. Preserve a estratégia seletiva RET e REV + FE. Só retorne COMPRA ou VENDA se o evento ideal estiver na vela anterior, com arrowLocation=VELA_ANTERIOR. Se estiver na vela atual, em velas mais antigas ou não puder identificar a referência, retorne AGUARDAR, setupIdeal=false e arrowLocation=NENHUMA. Não force operação na quinta vela.`
+          : validOpMode === "SETA_BRANCA_M1"
           ? `Avalon ${validTimeframe}. ${detailPayload ? "Zoom da borda direita do gráfico." : "Gráfico enviado."}${elapsedInfo}`
           : validOpMode === "OPERACIONAL_V4_V5"
           ? `MODO OPERACIONAL (4ª VELA ${validTimeframe} -> ENTRADA NA 5ª VELA COM VENCIMENTO NO TEMPO SELECIONADO).
@@ -500,7 +505,7 @@ Não force entrada: se não for um ponto ideal com os dois critérios concordand
               },
               arrowLocation: {
                 type: Type.STRING,
-                description: "Na Avalon: VELA_ANTERIOR, VELA_ATUAL ou NENHUMA.",
+                description: "Localização do evento: VELA_ANTERIOR, VELA_ATUAL ou NENHUMA.",
               },
               tendencia20Velas: {
                 type: Type.STRING,
@@ -594,9 +599,13 @@ Não force entrada: se não for um ponto ideal com os dois critérios concordand
         parsed.chancePositivo,
         validOpMode
       );
+      if (isNaturalM15 && arrowLocation !== "VELA_ANTERIOR") {
+        resolved.sinal = "AGUARDAR";
+        resolved.setupIdeal = false;
+      }
 
       const finalArrowLocation =
-        validOpMode === "SETA_BRANCA_M1"
+        isNaturalM15 ? resolved.sinal === "AGUARDAR" ? "NENHUMA" : arrowLocation : validOpMode === "SETA_BRANCA_M1"
           ? resolved.sinal === "AGUARDAR"
             ? "NENHUMA"
             : arrowLocation === "NENHUMA"

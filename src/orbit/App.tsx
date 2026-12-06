@@ -41,6 +41,8 @@ import type {
 import { playSignalSound } from "./utils/sound";
 import { fetchJsonWithTimeout, ReadRequestError } from "./utils/fetch-json";
 import { isAvalonTargetUnexpired } from "./utils/avalon-read";
+import { advanceNaturalCycles, getNaturalCycle, markNaturalObservation, recordNaturalRead, parseNaturalRecords, NATURAL_CYCLE_STORAGE_KEY, type NaturalCycleRecord } from "./utils/natural-cycle";
+import { NaturalCycleLedger } from "./components/NaturalCycleLedger";
 
 const HISTORY_STORAGE_KEY = "orbit_trade_history_v1";
 const BANKROLL_STORAGE_KEY = "orbit_bankroll_v1";
@@ -178,6 +180,18 @@ function getTargetMeta(
 ): TargetCandleMeta {
   if (broker === "AVALON") {
     return getAvalonState(avalonMinutes, totalClockOffsetMs, entryLeadSeconds);
+  }
+  if (timeframe === "M15") {
+    const cycle = getNaturalCycle(Date.now());
+    return {
+      horarioEntrada: formatClock(cycle.startedAtMs),
+      horarioVencimento: formatClock(cycle.nextStartMs),
+      candleKey: `NATURAL-M15-${cycle.startedAtMs}`,
+      slotIndex: cycle.startedAtMs / 900_000,
+      executeAtMs: Date.now(), expirationAtMs: cycle.nextStartMs,
+      cycleCandleIndex: 0, m1SecondsRemaining: cycle.observationSecondsRemaining,
+      secondsUntilEntry: cycle.secondsUntilNext,
+    };
   }
   if (autoMode === "CICLO_5M_V4_V5") {
     return getCycleState(timeframe, totalClockOffsetMs, entryLeadSeconds);
@@ -363,10 +377,28 @@ export default function App() {
     }
   });
   const [nextContinuousIn, setNextContinuousIn] = useState(30);
+  const isNaturalM15 = broker === "POCKET_OPTION" && timeframe === "M15";
+  const [naturalRecords, setNaturalRecords] = useState<NaturalCycleRecord[]>([]);
+  const naturalRecordsRef = useRef<NaturalCycleRecord[]>([]);
+  const nextNaturalReadAtRef = useRef(0);
+  const saveNaturalRecords = useCallback((records: NaturalCycleRecord[]) => {
+    // Fail closed: an unsaved event must not be sent to the broker.
+    localStorage.setItem(NATURAL_CYCLE_STORAGE_KEY, JSON.stringify(records));
+    naturalRecordsRef.current = records;
+    setNaturalRecords(records);
+  }, []);
+  const loadNaturalRecords = useCallback(() => parseNaturalRecords(localStorage.getItem(NATURAL_CYCLE_STORAGE_KEY)), []);
+  useEffect(() => {
+    try {
+      const records = loadNaturalRecords();
+      naturalRecordsRef.current = records;
+      setNaturalRecords(records);
+    } catch { setErrorMsg("Não foi possível recuperar os registros M15 neste navegador."); }
+  }, [loadNaturalRecords]);
   const operationalMode: OperationalMode =
     broker === "AVALON"
       ? "SETA_BRANCA_M1"
-      : autoMode === "CICLO_5M_V4_V5"
+      : !isNaturalM15 && autoMode === "CICLO_5M_V4_V5"
       ? "OPERACIONAL_V4_V5"
       : "SELETIVO";
 
@@ -985,6 +1017,16 @@ export default function App() {
 
   const analyzeBase64Image = useCallback(
     async (base64DataUrl: string, options?: { isAutoTrigger?: boolean }) => {
+      // M15 reads are allowed only inside the wall-clock observation window.
+      const naturalCapture = isNaturalM15 ? getNaturalCycle(Date.now()) : null;
+      if (naturalCapture) {
+        if (!isRobotRunningRef.current || !naturalCapture.observing) return;
+        try {
+          const records = markNaturalObservation(loadNaturalRecords(), Date.now());
+          if (records.find(record => record.startedAtMs === naturalCapture.startedAtMs)?.result !== "OBSERVANDO") return;
+          saveNaturalRecords(records);
+        } catch { setErrorMsg("Não foi possível salvar o ciclo M15. Nenhuma entrada enviada."); return; }
+      }
       // Lock the target upcoming candle at capture time before async network roundtrips
       if (analysisInFlightRef.current) return;
       analysisInFlightRef.current = true;
@@ -1081,6 +1123,7 @@ export default function App() {
               timeframe: effectiveTimeframe,
               operationalMode,
               broker,
+              ...(naturalCapture ? { naturalCycleM15: true, referenceCloseAtMs: naturalCapture.startedAtMs } : {}),
               ...(broker === "AVALON"
                 ? {
                     candleElapsedSec,
@@ -1093,6 +1136,12 @@ export default function App() {
           );
 
           if (generation !== analysisGenerationRef.current) return;
+          if (naturalCapture) {
+            const outcome = recordNaturalRead(loadNaturalRecords(), captureStartedAtMs, Date.now(), quick.sinal, quick.arrowLocation ?? "NENHUMA");
+            saveNaturalRecords(outcome.records);
+            // Includes no event, current-candle events, duplicates, and late responses.
+            if (!outcome.accepted) return;
+          }
           if (quick.sinal === "COMPRA" || quick.sinal === "VENDA") lastForcedDirectionRef.current = quick.sinal;
           const atrasoProcessamentoMs = Date.now() - captureStartedAtMs;
           const rawArrowLocation: ArrowLocation =
@@ -1214,7 +1263,7 @@ export default function App() {
             sinal,
             setupIdeal: Boolean(quick.setupIdeal && isActionable),
             arrowLocation: effectiveArrowLocation,
-            executeNow: resolvedExecuteNow,
+            executeNow: naturalCapture ? isActionable : resolvedExecuteNow,
             chancePositivo,
             confianca,
             zona:
@@ -1246,7 +1295,7 @@ export default function App() {
             retornoEstimado,
             moeda: bankrollCfg.currency,
             resultado: "PENDENTE",
-            reportPending: broker !== "AVALON",
+            reportPending: broker !== "AVALON" && !naturalCapture,
             executeAtMs: resolvedExecuteAtMs,
             expirationAtMs: resolvedExpirationAtMs,
             atrasoProcessamentoMs,
@@ -1311,13 +1360,13 @@ export default function App() {
           }
         } catch (err) {
           // Avalon has no Stage 2: propagate failure instead of silently returning.
-          if (broker === "AVALON") throw err;
+          if (broker === "AVALON" || naturalCapture) throw err;
           // Pocket's Stage 2 handles the full response + errors.
         }
 
         // Avalon depends on immediate arrow detection. Do not hold the next scan
         // while a second, purely descriptive analysis is running.
-        if (broker === "AVALON") return;
+        if (broker === "AVALON" || naturalCapture) return;
 
         // Stage 2: Enrich technical details (never repaints Stage 1 decision)
         const data = await fetchJsonWithTimeout<AnalyzeChartResponse>(
@@ -1573,6 +1622,13 @@ export default function App() {
         }
       } catch (err: unknown) {
         if (generation !== analysisGenerationRef.current) return;
+        if (naturalCapture) {
+          const message = err instanceof Error ? err.message : "Leitura não concluída.";
+          try {
+            saveNaturalRecords(recordNaturalRead(loadNaturalRecords(), captureStartedAtMs, Date.now(), "AGUARDAR", "NENHUMA", message).records);
+          } catch { setErrorMsg("Não foi possível salvar o ciclo M15. Nenhuma entrada enviada."); return; }
+          if (err instanceof ReadRequestError && err.status === 429) nextNaturalReadAtRef.current = Date.now() + err.retryAfterMs;
+        }
         if (broker === "AVALON" && err instanceof ReadRequestError && err.status === 429) {
           nextAvalonReadAtRef.current = Date.now() + err.retryAfterMs;
         }
@@ -1609,6 +1665,9 @@ export default function App() {
       bankrollCfg,
       broadcastSignalToExtension,
       ensureSignalInHistory,
+      isNaturalM15,
+      saveNaturalRecords,
+      loadNaturalRecords,
     ]
   );
 
@@ -1920,6 +1979,23 @@ export default function App() {
         return;
       }
 
+      if (isNaturalM15) {
+        const nowMs = Date.now();
+        const cycle = getNaturalCycle(nowMs);
+        setSecondsRemaining(cycle.secondsUntilNext);
+        setTimeLeftStr(`${String(Math.floor(cycle.secondsUntilNext / 60)).padStart(2, "0")}:${String(cycle.secondsUntilNext % 60).padStart(2, "0")}`);
+        try {
+          const records = advanceNaturalCycles(loadNaturalRecords(), nowMs);
+          if (JSON.stringify(records) !== JSON.stringify(naturalRecordsRef.current)) saveNaturalRecords(records);
+          const record = records.find(item => item.startedAtMs === cycle.startedAtMs);
+          if (record?.result !== "OBSERVANDO" || !cycle.observing || !autoCapture || !isStreamConnected ||
+              analysisInFlightRef.current || nowMs < nextNaturalReadAtRef.current) return;
+          nextNaturalReadAtRef.current = nowMs + 2000;
+          captureFromStream({ isAutoTrigger: true });
+        } catch { setErrorMsg("Não foi possível salvar o ciclo M15. Nenhuma entrada enviada."); }
+        return;
+      }
+
       if (broker === "AVALON") {
         const remMin = Math.floor(meta.secondsUntilEntry / 60);
         const remSec = meta.secondsUntilEntry % 60;
@@ -2062,6 +2138,9 @@ export default function App() {
     triggerSeconds,
     isAnalyzing,
     captureFromStream,
+    isNaturalM15,
+    saveNaturalRecords,
+    loadNaturalRecords,
   ]);
 
   // Automatic visual WIN/LOSS/EMPATE verification at real expiration when screen mirroring is active
@@ -2321,6 +2400,8 @@ export default function App() {
                 ? `Avalon Broker · M${avalonMinutes} (${avalonMinutes} ${
                     avalonMinutes === 1 ? "minuto" : "minutos"
                   })`
+                : isNaturalM15
+                ? "Pocket Option · Relógio natural M15"
                 : autoMode === "CICLO_5M_V4_V5"
                 ? `Pocket Option · Ciclo ${timeframe} (4ª → 5ª vela)`
                 : "Pocket Option · Estratégia RET e REV + FE"}
@@ -2329,7 +2410,7 @@ export default function App() {
             <span>
               {broker === "AVALON"
                 ? "Toda Seta Branca (↑ Compra / ↓ Venda) · Vela anterior entra na atual"
-                : "M1 (4 velas) + M5/M15 + RET e REV / FE"}
+                : isNaturalM15 ? "Vela anterior · Observação de até 1 minuto" : "M1 (4 velas) + M5/M15 + RET e REV / FE"}
             </span>
           </div>
 
@@ -2449,7 +2530,7 @@ export default function App() {
             {/* Mode + Analysis timing + Entry timing (0s vs 1s before) */}
             <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-lg bg-orbit-surface border border-orbit-border text-xs">
               <SlidersHorizontal className="w-3.5 h-3.5 text-orbit-muted shrink-0" />
-              {broker === "POCKET_OPTION" && (
+              {broker === "POCKET_OPTION" && !isNaturalM15 && (
                 <>
                   <label htmlFor="auto-mode" className="text-orbit-muted whitespace-nowrap">
                     Modo:
@@ -2480,7 +2561,7 @@ export default function App() {
                 </>
               )}
 
-              {(broker === "AVALON" ||
+              {!isNaturalM15 && (broker === "AVALON" ||
                 autoMode === "VELA" ||
                 autoMode === "CICLO_5M_V4_V5") && (
                 <div
@@ -2528,7 +2609,7 @@ export default function App() {
                 </div>
               )}
 
-              <div className="flex items-center gap-1 pl-2 border-l border-orbit-border">
+              <div hidden={isNaturalM15} className="flex items-center gap-1 pl-2 border-l border-orbit-border">
                 <label htmlFor="entry-lead" className="text-orbit-muted whitespace-nowrap">
                   Entrada:
                 </label>
@@ -2578,6 +2659,7 @@ export default function App() {
           <div className="lg:col-span-5 flex flex-col gap-5">
             <CandleTimer
               broker={broker}
+              naturalRecord={naturalRecords[0]}
               timeframe={timeframe}
               avalonMinutes={avalonMinutes}
               timeLeftStr={timeLeftStr}
@@ -2604,6 +2686,8 @@ export default function App() {
                   confirmedCandleKeys[activeCandleSignal.candleKey]
               )}
             />
+
+            {isNaturalM15 && <NaturalCycleLedger records={naturalRecords} />}
 
             {/* AUTOMATIC BANKROLL / STAKE MANAGER */}
             <section

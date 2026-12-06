@@ -1,4 +1,6 @@
 # Roadmap
+- [x] Aplicar relógio natural somente no M15, observar a vela anterior por até 1 minuto, registrar horários/resultados e evitar duplicidades após recarregar (58 testes passaram; navegador verificou virada, evento, recarga sem duplicidade e encerramento sem evento, sem chamadas pagas de IA).
+- [ ] Confirmar o ciclo natural M15 na conta Demo do usuário (depende de imagem real e extensão no navegador do usuário; testes desta alteração não chamaram a IA paga).
 - [x] Entrada automática sempre na 5ª vela a partir do início
 - [x] Opção 1s antes, lembrada entre visitas
 - [x] Contagem de velas conforme M1, M5 ou M15
