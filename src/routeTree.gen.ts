@@ -10,33 +10,102 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiAnalyzeChartRouteImport } from './routes/api/analyze-chart'
+import { Route as ApiExtensionDotzipRouteImport } from './routes/api/extension[.]zip'
+import { Route as ApiQuickSignalRouteImport } from './routes/api/quick-signal'
+import { Route as ApiServerTimeRouteImport } from './routes/api/server-time'
+import { Route as ApiVerifyCandleResultRouteImport } from './routes/api/verify-candle-result'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAnalyzeChartRoute = ApiAnalyzeChartRouteImport.update({
+  id: '/api/analyze-chart',
+  path: '/api/analyze-chart',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiExtensionDotzipRoute = ApiExtensionDotzipRouteImport.update({
+  id: '/api/extension.zip',
+  path: '/api/extension.zip',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiQuickSignalRoute = ApiQuickSignalRouteImport.update({
+  id: '/api/quick-signal',
+  path: '/api/quick-signal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiServerTimeRoute = ApiServerTimeRouteImport.update({
+  id: '/api/server-time',
+  path: '/api/server-time',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiVerifyCandleResultRoute = ApiVerifyCandleResultRouteImport.update({
+  id: '/api/verify-candle-result',
+  path: '/api/verify-candle-result',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/analyze-chart': typeof ApiAnalyzeChartRoute
+  '/api/extension.zip': typeof ApiExtensionDotzipRoute
+  '/api/quick-signal': typeof ApiQuickSignalRoute
+  '/api/server-time': typeof ApiServerTimeRoute
+  '/api/verify-candle-result': typeof ApiVerifyCandleResultRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/analyze-chart': typeof ApiAnalyzeChartRoute
+  '/api/extension.zip': typeof ApiExtensionDotzipRoute
+  '/api/quick-signal': typeof ApiQuickSignalRoute
+  '/api/server-time': typeof ApiServerTimeRoute
+  '/api/verify-candle-result': typeof ApiVerifyCandleResultRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/analyze-chart': typeof ApiAnalyzeChartRoute
+  '/api/extension.zip': typeof ApiExtensionDotzipRoute
+  '/api/quick-signal': typeof ApiQuickSignalRoute
+  '/api/server-time': typeof ApiServerTimeRoute
+  '/api/verify-candle-result': typeof ApiVerifyCandleResultRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/api/analyze-chart'
+    | '/api/extension.zip'
+    | '/api/quick-signal'
+    | '/api/server-time'
+    | '/api/verify-candle-result'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/api/analyze-chart'
+    | '/api/extension.zip'
+    | '/api/quick-signal'
+    | '/api/server-time'
+    | '/api/verify-candle-result'
+  id:
+    | '__root__'
+    | '/'
+    | '/api/analyze-chart'
+    | '/api/extension.zip'
+    | '/api/quick-signal'
+    | '/api/server-time'
+    | '/api/verify-candle-result'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiAnalyzeChartRoute: typeof ApiAnalyzeChartRoute
+  ApiExtensionDotzipRoute: typeof ApiExtensionDotzipRoute
+  ApiQuickSignalRoute: typeof ApiQuickSignalRoute
+  ApiServerTimeRoute: typeof ApiServerTimeRoute
+  ApiVerifyCandleResultRoute: typeof ApiVerifyCandleResultRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +117,51 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/analyze-chart': {
+      id: '/api/analyze-chart'
+      path: '/api/analyze-chart'
+      fullPath: '/api/analyze-chart'
+      preLoaderRoute: typeof ApiAnalyzeChartRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/extension.zip': {
+      id: '/api/extension.zip'
+      path: '/api/extension.zip'
+      fullPath: '/api/extension.zip'
+      preLoaderRoute: typeof ApiExtensionDotzipRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/quick-signal': {
+      id: '/api/quick-signal'
+      path: '/api/quick-signal'
+      fullPath: '/api/quick-signal'
+      preLoaderRoute: typeof ApiQuickSignalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/server-time': {
+      id: '/api/server-time'
+      path: '/api/server-time'
+      fullPath: '/api/server-time'
+      preLoaderRoute: typeof ApiServerTimeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/verify-candle-result': {
+      id: '/api/verify-candle-result'
+      path: '/api/verify-candle-result'
+      fullPath: '/api/verify-candle-result'
+      preLoaderRoute: typeof ApiVerifyCandleResultRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiAnalyzeChartRoute: ApiAnalyzeChartRoute,
+  ApiExtensionDotzipRoute: ApiExtensionDotzipRoute,
+  ApiQuickSignalRoute: ApiQuickSignalRoute,
+  ApiServerTimeRoute: ApiServerTimeRoute,
+  ApiVerifyCandleResultRoute: ApiVerifyCandleResultRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

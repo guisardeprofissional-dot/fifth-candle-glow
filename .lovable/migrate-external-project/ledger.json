@@ -1,0 +1,100 @@
+[
+  {
+    "capability": "code",
+    "source": "React UI and Express API",
+    "outcome": "update",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schema",
+    "source": "No database call sites or schema",
+    "outcome": "not applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "records",
+    "source": "Browser history and bankroll preferences",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "auth identities",
+    "source": "No authentication",
+    "outcome": "not applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "authorization",
+    "source": "Chrome demo safeguard",
+    "outcome": "preserve",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "uploaded file bytes",
+    "source": "Archive images are reference screenshots, no UI references",
+    "outcome": "not applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "external providers",
+    "source": "Gemini source; Lovable AI already substituted",
+    "outcome": "preserve Lovable AI",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "public endpoints",
+    "source": "Five existing API routes",
+    "outcome": "preserve",
+    "status": "implemented",
+    "next_action": "Quick/detail analysis, clock, validation errors and ZIP verified; real expired-trade result remains to verify"
+  },
+  {
+    "capability": "callbacks",
+    "source": "None detected",
+    "outcome": "not applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "webhooks",
+    "source": "None detected",
+    "outcome": "not applicable",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "schedules",
+    "source": "Chrome alarms and keepalive",
+    "outcome": "update",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "secrets",
+    "source": "Source GEMINI_API_KEY is replaced",
+    "outcome": "not needed",
+    "status": "verified",
+    "next_action": "None"
+  },
+  {
+    "capability": "cutover",
+    "source": "Chrome extension v1.5.4 (uploaded v1.5.3 with retained safety fixes)",
+    "outcome": "update",
+    "status": "pending",
+    "next_action": "User downloads extension, loads unpacked folder, reloads both tabs and tests Demo"
+  },
+  {
+    "capability": "verification",
+    "source": "Broker execution",
+    "outcome": "verify",
+    "status": "partially verified",
+    "next_action": "11 tests passed; real extension manual BUY/SELL, app M1 scheduling, transport and cancellation verified with controlled broker fixtures. Real broker acceptance, Avalon canvas and expired-trade outcome require user Demo test."
+  }
+]
