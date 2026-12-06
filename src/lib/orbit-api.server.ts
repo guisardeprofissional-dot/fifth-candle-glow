@@ -336,7 +336,10 @@ function parseValidTimeframe(raw: unknown): { label: string; minutes: number } |
 }
 
 async function generateWithAvalonFallback(ai, isAvalonMode, params) {
-  return ai.models.generateContent(params);
+  return ai.models.generateContent({
+    ...params,
+    config: { ...params.config, ...(isAvalonMode ? { fastArrowRead: true } : {}) },
+  });
 }
 
 const AVALON_ARROW_RULES = `ESTRATÉGIA AVALON BROKER (ENTRADA EM TODA SETA BRANCA — SEM FILTRO DE TENDÊNCIA):

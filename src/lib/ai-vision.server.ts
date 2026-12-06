@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 
 type GeminiSchema = {
   type?: string;
@@ -33,6 +33,7 @@ export async function analyzeImageJson(opts: {
   imageDataUrl: string;
   additionalImageDataUrls?: string[];
   schema: GeminiSchema;
+  fastArrowRead?: boolean;
 }): Promise<string> {
   const apiKey = process.env['GOOGLE_API_KEY'];
   if (!apiKey) throw new Error("Salve sua chave Gemini antes de iniciar a análise.");
@@ -51,6 +52,7 @@ export async function analyzeImageJson(opts: {
       ...(opts.system ? { systemInstruction: opts.system } : {}),
       responseMimeType: "application/json",
       responseJsonSchema: toJsonSchema(opts.schema),
+      ...(opts.fastArrowRead ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW, includeThoughts: false } } : {}),
     },
   });
   let text = "";
@@ -62,7 +64,7 @@ export async function analyzeImageJson(opts: {
 type GenPart = { text?: string; inlineData?: { mimeType: string; data: string } };
 type GenRequest = {
   contents: { parts: GenPart[] } | Array<{ parts: GenPart[] }>;
-  config?: { systemInstruction?: string; responseSchema?: GeminiSchema };
+  config?: { systemInstruction?: string; responseSchema?: GeminiSchema; fastArrowRead?: boolean };
 };
 
 /** Preserves the ported call sites while using the owner's Gemini account. */
@@ -83,6 +85,7 @@ export function createGatewayGenAI() {
           imageDataUrl: `data:${img.mimeType};base64,${img.data}`,
           additionalImageDataUrls: images.slice(1).map((image) => `data:${image.mimeType};base64,${image.data}`),
           schema: req.config?.responseSchema ?? { type: "object", properties: {} },
+          ...(req.config?.fastArrowRead ? { fastArrowRead: true } : {}),
         });
         return { text };
       },

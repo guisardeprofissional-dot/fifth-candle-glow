@@ -305,7 +305,11 @@ async function fetchJsonWithTimeout<T>(
   const response = await fetch(url, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
-  const data = (await response.json()) as T & { error?: string };
+  const data = (await response.json().catch(() => {
+    throw new Error(response.status === 524 || response.status === 504
+      ? "A leitura Gemini demorou demais. Esta leitura não gerou sinal; o monitor tentará ler a próxima imagem."
+      : `Falha na leitura da IA (${response.status}).`);
+  })) as T & { error?: string };
   if (!response.ok) throw new Error(data.error || "Falha na comunicação com o servidor de análise.");
   return data;
 }
@@ -1315,8 +1319,10 @@ export default function App() {
             }
             ensureSignalInHistory(emittedQuickSignal);
           }
-        } catch {
-          // If quick-signal fails, Stage 2 below handles the full response + errors
+        } catch (err) {
+          // Avalon has no Stage 2: propagate failure instead of silently returning.
+          if (broker === "AVALON") throw err;
+          // Pocket's Stage 2 handles the full response + errors.
         }
 
         // Avalon depends on immediate arrow detection. Do not hold the next scan

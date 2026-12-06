@@ -31,6 +31,7 @@ use the editor.
 # AGENTS
 - Orbit Trader source updates are merged into src/orbit (ts-nocheck), retaining explicit start/pause and timeframe-aligned Pocket cycles; Express API runs via src/lib/express-shim.server.ts. Why: preserve source capabilities without regressing the Lovable runtime or existing operational rules.
 - Chart analysis uses a server-only GoogleGenAI streaming adapter in src/lib/ai-vision.server.ts, with no automatic provider fallback. Why: preserve ported call sites and image batches while keeping provider credentials out of the browser.
+- Live Avalon arrow reads request low thinking on the existing model and surface quick-read failures without invoking descriptive fallback. Why: reduce blocking latency and avoid silently missing signals after provider timeouts.
 - Extension schedules are persisted with a Chrome alarm and a timer; execution success requires observed broker balance debit. Why: MV3 suspension and synthetic clicks must not create false execution reports.
 - The broker executor supports DOM and calibrated Avalon canvas controls; bridge injection is limited to app origins and cancellation invalidates waiting executions. Why: support both brokers without unrelated sites submitting orders or paused schedules firing.
 - Chart reads pass every supplied image through one provider request and discard results from an invalidated operation generation. Why: preserve Avalon zoom detail and prevent stale analysis after pause or broker changes.

@@ -16,3 +16,5 @@
 - [x] Clicar automaticamente em "Nova opção" após a caixinha de WIN ou LOSS (verificado em ambiente controlado; confirmação na Avalon Demo incluída no teste pendente acima)
 - [x] Usar chave Gemini própria nas análises, sem chamadas de IA cobradas pela Lovable (foto analisada pelo painel)
 - [x] Adicionar calibração independente de Nova opção, preservando espera pela caixinha de resultado (18 testes passaram; clique verificado no navegador controlado)
+- [x] Corrigir erro oculto na leitura Avalon; foto reconhecida como COMPRA no monitor automático e falha reproduzida/exibida no painel
+- [ ] Reduzir demora da leitura Avalon para M1 (modelo atual ainda levou 70s; aguardando autorização para testar Gemini mais leve)
