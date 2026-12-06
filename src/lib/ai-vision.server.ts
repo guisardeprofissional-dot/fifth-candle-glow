@@ -34,6 +34,7 @@ export async function analyzeImageJson(opts: {
   additionalImageDataUrls?: string[];
   schema: GeminiSchema;
   fastArrowRead?: boolean;
+  compactArrowRead?: boolean;
 }): Promise<string> {
   const apiKey = process.env['GOOGLE_API_KEY'];
   if (!apiKey) throw new Error("Salve sua chave Gemini antes de iniciar a análise.");
@@ -45,6 +46,8 @@ export async function analyzeImageJson(opts: {
     return { inlineData: { mimeType, data } };
   });
   const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
+  const timeoutMs = opts.compactArrowRead ? 12000 : 25000;
+  try {
   const stream = await ai.models.generateContentStream({
     model: "gemini-3.8-flash",
     contents: [{ role: "user", parts: [{ text: opts.prompt }, ...images] }],
@@ -53,18 +56,42 @@ export async function analyzeImageJson(opts: {
       responseMimeType: "application/json",
       responseJsonSchema: toJsonSchema(opts.schema),
       ...(opts.fastArrowRead ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW, includeThoughts: false } } : {}),
+      httpOptions: { timeout: timeoutMs },
+      abortSignal: AbortSignal.timeout(timeoutMs),
+      ...(opts.compactArrowRead ? { maxOutputTokens: 256 } : {}),
     },
   });
   let text = "";
-  for await (const chunk of stream) text += chunk.text ?? "";
+  for await (const chunk of stream) {
+    text += chunk.text ?? "";
+    if (opts.compactArrowRead && text.trim().endsWith("}")) {
+      try {
+        JSON.parse(text);
+        // The decision is complete; do not wait for trailing stream metadata.
+        return text;
+      } catch {
+        // A partial JSON fragment is not a signal.
+      }
+    }
+  }
   if (!text) throw new Error("Gemini não retornou uma análise. Confira a disponibilidade da sua conta Google.");
   return text;
+  } catch (error) {
+    const details = error as { name?: string; status?: number; message?: string };
+    if (details.status === 429) {
+      throw Object.assign(new Error("O Google atingiu o limite de uso da sua chave Gemini. Aguarde a liberação da cota; o monitor fará uma nova tentativa."), { status: 429 });
+    }
+    if (details.name === "AbortError" || details.name === "TimeoutError" || /aborted|timed? ?out|timeout/i.test(details.message ?? "")) {
+      throw Object.assign(new Error("A leitura Gemini demorou demais. Esta leitura não gerou sinal; o monitor tentará ler a próxima imagem."), { status: 504 });
+    }
+    throw error;
+  }
 }
 
 type GenPart = { text?: string; inlineData?: { mimeType: string; data: string } };
 type GenRequest = {
   contents: { parts: GenPart[] } | Array<{ parts: GenPart[] }>;
-  config?: { systemInstruction?: string; responseSchema?: GeminiSchema; fastArrowRead?: boolean };
+  config?: { systemInstruction?: string; responseSchema?: GeminiSchema; fastArrowRead?: boolean; compactArrowRead?: boolean };
 };
 
 /** Preserves the ported call sites while using the owner's Gemini account. */
@@ -86,6 +113,7 @@ export function createGatewayGenAI() {
           additionalImageDataUrls: images.slice(1).map((image) => `data:${image.mimeType};base64,${image.data}`),
           schema: req.config?.responseSchema ?? { type: "object", properties: {} },
           ...(req.config?.fastArrowRead ? { fastArrowRead: true } : {}),
+          ...(req.config?.compactArrowRead ? { compactArrowRead: true } : {}),
         });
         return { text };
       },

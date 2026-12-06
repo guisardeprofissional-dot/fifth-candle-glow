@@ -49,3 +49,36 @@ it("does not change thinking configuration for other chart analyses", async () =
   expect(request).toBeDefined();
   expect(request.config).not.toHaveProperty("thinkingConfig");
 });
+
+it("bounds compact Avalon reads to 12 seconds with supported low thinking on the same Gemini", async () => {
+  vi.stubEnv("GOOGLE_API_KEY", "test-only-not-a-credential");
+  generate.mockImplementation(async function* () { yield { text: '{"sinal":"COMPRA"}' }; });
+  await analyzeImageJson({ prompt: "Leia a seta", imageDataUrl: "data:image/png;base64,YQ==", schema: { type: "object" }, fastArrowRead: true, compactArrowRead: true });
+  expect(generate).toHaveBeenCalledWith(expect.objectContaining({ model: "gemini-3.8-flash", config: expect.objectContaining({ maxOutputTokens: 256, httpOptions: { timeout: 12000 }, abortSignal: expect.any(AbortSignal), thinkingConfig: { thinkingLevel: "LOW", includeThoughts: false } }) }));
+});
+
+it("returns a safe timeout rather than provider internals after abort", async () => {
+  vi.stubEnv("GOOGLE_API_KEY", "test-only-not-a-credential");
+  generate.mockRejectedValue(Object.assign(new Error("The signal has been aborted"), { name: "AbortError" }));
+  await expect(analyzeImageJson({ prompt: "Leia", imageDataUrl: "data:image/png;base64,YQ==", schema: { type: "object" }, compactArrowRead: true })).rejects.toMatchObject({ status: 504, message: expect.stringContaining("demorou demais") });
+});
+
+it("identifies exhausted Google quota without switching providers", async () => {
+  vi.stubEnv("GOOGLE_API_KEY", "test-only-not-a-credential");
+  generate.mockRejectedValue(Object.assign(new Error("Quota exceeded"), { status: 429 }));
+  await expect(analyzeImageJson({ prompt: "Leia", imageDataUrl: "data:image/png;base64,YQ==", schema: { type: "object" } })).rejects.toMatchObject({ status: 429, message: expect.stringContaining("limite de uso") });
+  expect(generate).toHaveBeenCalledTimes(1);
+});
+
+it("returns the complete arrow JSON without waiting for trailing stream metadata", async () => {
+  vi.stubEnv("GOOGLE_API_KEY", "test-only-not-a-credential");
+  const tail = vi.fn();
+  generate.mockImplementation(async function* () {
+    yield { text: '{"sinal":"COMPRA",' };
+    yield { text: '"arrowLocation":"VELA_ATUAL"}' };
+    tail();
+    await new Promise(() => {});
+  });
+  await expect(analyzeImageJson({ prompt: "Leia", imageDataUrl: "data:image/png;base64,YQ==", schema: { type: "object" }, fastArrowRead: true, compactArrowRead: true })).resolves.toBe('{"sinal":"COMPRA","arrowLocation":"VELA_ATUAL"}');
+  expect(tail).not.toHaveBeenCalled();
+});

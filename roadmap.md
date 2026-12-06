@@ -12,11 +12,11 @@
 - [x] Preservar M1/M5/M15, início explícito e ciclo automático da quinta vela
 - [x] Verificar atualização, download, análise e execução em ambiente controlado
 - [ ] Validar calibração Canvas e resultado de operação Avalon na conta Demo do usuário (depende da corretora aberta no navegador do usuário)
-- [ ] Eliminar a espera extra na detecção das setas da Avalon
+- [x] Eliminar espera ilimitada nas setas Avalon (prazo de 12s no Gemini e 15s no painel; monitor retomou em 15,05s no teste controlado)
 - [x] Clicar automaticamente em "Nova opção" após a caixinha de WIN ou LOSS (verificado em ambiente controlado; confirmação na Avalon Demo incluída no teste pendente acima)
 - [x] Usar chave Gemini própria nas análises, sem chamadas de IA cobradas pela Lovable (foto analisada pelo painel)
 - [x] Adicionar calibração independente de Nova opção, preservando espera pela caixinha de resultado (18 testes passaram; clique verificado no navegador controlado)
 - [x] Corrigir erro oculto na leitura Avalon; foto reconhecida como COMPRA no monitor automático e falha reproduzida/exibida no painel
-- [ ] Reduzir demora da leitura Avalon para M1 (modelo atual ainda levou 70s; usuário escolheu mantê-lo, sem troca de modelo; depende da latência do provedor)
+- [ ] Confirmar leitura Gemini atual a tempo no M1 (resposta compacta e prazos implementados; teste real excedeu 12s, e Google também retornou cota excedida; bloqueado pela latência/cota do provedor, sem troca de modelo)
 
 - [x] Corrigir captura e confirmação de Nova opção e permitir recalibrar após tentativa no ponto errado (14 testes passaram; navegador com bloqueio de eventos simulado passou; confirmação na Avalon Demo continua pendente acima).

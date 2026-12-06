@@ -355,6 +355,12 @@ const AVALON_ARROW_RULES = `ESTRATÉGIA AVALON BROKER (ENTRADA EM TODA SETA BRAN
     * arrowLocation="NENHUMA": não há seta branca nem na vela atual nem na vela imediatamente anterior (setas antigas 2+ velas para trás NÃO geram entrada -> retorne sinal="AGUARDAR", feStatus="NEUTRO").
 - Se houver seta nas duas, priorize a mais à direita (VELA_ATUAL, ou VELA_ANTERIOR se a vela atual ainda não tiver seta).`;
 
+const AVALON_QUICK_RULES = `Leia apenas a seta branca FE nas 2 velas mais à direita junto à linha vertical HORA DE COMPRA.
+FE COMPRA: seta branca grossa para cima abaixo da vela => COMPRA. FE VENDA: seta branca grossa para baixo acima da vela => VENDA. O texto pode estar em duas linhas.
+Vela em formação junto à linha vertical => VELA_ATUAL, mesmo pequena/fina. Vela imediatamente à esquerda => VELA_ANTERIOR. Priorize a seta mais à direita.
+Sem seta branca nessas duas velas => AGUARDAR e NENHUMA. Ignore setas antigas e triângulos amarelos. Não filtre tendência nem lateralização.
+Retorne apenas o JSON pedido; sem relatório. Ativo e payout somente se legíveis, sem inventar.`;
+
 const STRATEGY_RULES = `ESTRATÉGIA DUAL: INDICADOR "RET e REV" + INDICADOR "FE" + LEITURA DE CANDLES (M1 / M5 / M15).
 REGRAS DE DADOS:
 - Avalie as 4 velas do timeframe selecionado e utilize outros timeframes APENAS se estiverem visíveis na imagem. Nunca invente dados ausentes.
@@ -428,13 +434,7 @@ export const app = createShimApp();
 
       const quickPrompt =
         validOpMode === "SETA_BRANCA_M1"
-          ? `MODO AVALON BROKER (${validTimeframe} · ${tfMinutes} ${tfMinutes === 1 ? "MINUTO" : "MINUTOS"} · ENTRADA EM TODA SETA BRANCA, SEM FILTRO DE TENDÊNCIA).${elapsedInfo}
-${detailPayload ? "A imagem é o zoom da borda direita perto da linha vertical/relógio; concentre-se somente nas duas velas da ponta." : ""}
-Verifique APENAS as 2 velas mais à direita junto à linha vertical ("HORA DE COMPRA"):
-- Se houver seta branca ⬆ ("FE COMPRA") na vela imediatamente anterior (1 vela antes da vela em formação) ou na vela atual => retorne sinal="COMPRA", feStatus="COMPRA", setupIdeal=true.
-- Se houver seta branca ⬇ ("FE VENDA") na vela imediatamente anterior ou na vela atual => retorne sinal="VENDA", feStatus="VENDA", setupIdeal=true.
-- Preencha arrowLocation="VELA_ANTERIOR" se a seta estiver na vela anterior (1 vela à esquerda da vela atual colada na linha vertical), "VELA_ATUAL" se estiver diretamente na vela em formação colada na linha vertical, ou "NENHUMA" se não houver seta branca nessas 2 velas (ignore setas antigas 2+ velas à esquerda).
-- NÃO bloqueie por mercado lateralizado nem por tendência: apareceu seta branca na vela anterior ou atual => ENTER!`
+          ? `Avalon ${validTimeframe}. ${detailPayload ? "Zoom da borda direita do gráfico." : "Gráfico enviado."}${elapsedInfo}`
           : validOpMode === "OPERACIONAL_V4_V5"
           ? `MODO OPERACIONAL (4ª VELA ${validTimeframe} -> ENTRADA NA 5ª VELA COM VENCIMENTO NO TEMPO SELECIONADO).
 Avalie as 4 velas de ${validTimeframe} e o contexto visível (RET e REV + FE + médias) para construir a hipótese técnica de entrada na abertura da 5ª vela com vencimento de ${validTimeframe}.
@@ -475,9 +475,19 @@ Não force entrada: se não for um ponto ideal com os dois critérios concordand
           },
           config: {
             systemInstruction:
-              validOpMode === "SETA_BRANCA_M1" ? AVALON_ARROW_RULES : STRATEGY_RULES,
+              validOpMode === "SETA_BRANCA_M1" ? AVALON_QUICK_RULES : STRATEGY_RULES,
+          ...(validOpMode === "SETA_BRANCA_M1" ? { compactArrowRead: true } : {}),
           responseMimeType: "application/json",
-          responseSchema: {
+          responseSchema: validOpMode === "SETA_BRANCA_M1" ? {
+            type: Type.OBJECT,
+            properties: {
+              sinal: { type: Type.STRING, enum: ["COMPRA", "VENDA", "AGUARDAR"] },
+              arrowLocation: { type: Type.STRING, enum: ["VELA_ATUAL", "VELA_ANTERIOR", "NENHUMA"] },
+              chancePositivo: { type: Type.INTEGER, description: "Confiança na identificação da seta, não probabilidade de lucro." },
+              ativo: { type: Type.STRING, description: "Ativo visível ou Não identificado." },
+              payout: { type: Type.STRING, description: "Payout visível ou Não visível." },
+            },
+          } : {
             type: Type.OBJECT,
             properties: {
               sinal: {
@@ -561,6 +571,18 @@ Não force entrada: se não for um ponto ideal com os dois critérios concordand
         });
       }
 
+      if (validOpMode === "SETA_BRANCA_M1") {
+        // No descriptive report on the time-critical path; derive only the
+        // redundant indicator fields from the observed arrow, without guessing.
+        if (!["COMPRA", "VENDA", "AGUARDAR"].includes(String(parsed.sinal)) ||
+            !["VELA_ATUAL", "VELA_ANTERIOR", "NENHUMA"].includes(String(parsed.arrowLocation))) {
+          return res.status(502).json({ error: "A leitura da seta não retornou uma direção e posição válidas." });
+        }
+        if (parsed.arrowLocation === "NENHUMA") parsed.sinal = "AGUARDAR";
+        parsed.setupIdeal = parsed.sinal !== "AGUARDAR";
+        parsed.feStatus = parsed.sinal === "AGUARDAR" ? "NEUTRO" : parsed.sinal;
+      }
+
       const retRevStatus = normalizeIndicatorBias(parsed.retRevStatus);
       const feStatus = normalizeIndicatorBias(parsed.feStatus);
       const arrowLocation = normalizeArrowLocation(parsed.arrowLocation);
@@ -611,6 +633,7 @@ Não force entrada: se não for um ponto ideal com os dois critérios concordand
     } catch (err: unknown) {
       const errorObj = err as { status?: number; message?: string };
       const status = typeof errorObj?.status === "number" ? errorObj.status : 500;
+      if (status === 429) res.setHeader("Retry-After", "30");
       const message =
         errorObj?.message || "Falha ao processar leitura rápida com Gemini.";
       return res.status(status >= 400 && status < 600 ? status : 500).json({

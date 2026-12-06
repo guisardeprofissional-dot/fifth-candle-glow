@@ -39,6 +39,8 @@ import type {
   VerifyCandleResultResponse,
 } from "./types/trading";
 import { playSignalSound } from "./utils/sound";
+import { fetchJsonWithTimeout, ReadRequestError } from "./utils/fetch-json";
+import { isAvalonTargetUnexpired } from "./utils/avalon-read";
 
 const HISTORY_STORAGE_KEY = "orbit_trade_history_v1";
 const BANKROLL_STORAGE_KEY = "orbit_bankroll_v1";
@@ -297,23 +299,6 @@ async function createAvalonRightChartCrop(
   });
 }
 
-async function fetchJsonWithTimeout<T>(
-  url: string,
-  body: Record<string, unknown>,
-  timeoutMs: number
-): Promise<T> {
-  const response = await fetch(url, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  const data = (await response.json().catch(() => {
-    throw new Error(response.status === 524 || response.status === 504
-      ? "A leitura Gemini demorou demais. Esta leitura não gerou sinal; o monitor tentará ler a próxima imagem."
-      : `Falha na leitura da IA (${response.status}).`);
-  })) as T & { error?: string };
-  if (!response.ok) throw new Error(data.error || "Falha na comunicação com o servidor de análise.");
-  return data;
-}
-
 function computeEntryValues(
   chancePositivo: number,
   payoutStr: string,
@@ -517,6 +502,7 @@ export default function App() {
   const lastContinuousScanAtRef = useRef<number>(0);
   const enteredAvalonSlotsRef = useRef<Set<number>>(new Set());
   const lastAvalonMidScanAtRef = useRef<number>(0);
+  const nextAvalonReadAtRef = useRef<number>(0);
   const lastAvalonOpenScanSlotRef = useRef<number>(-1);
   const historyRef = useRef<TradeSignal[]>(history);
   historyRef.current = history;
@@ -1139,6 +1125,10 @@ export default function App() {
           const targetAvalonSlot = isImmediateAvalon
             ? currentAvalonSlot
             : targetMeta.slotIndex;
+          if (broker === "AVALON" && rawSinal !== "AGUARDAR" &&
+              !isAvalonTargetUnexpired(targetAvalonSlot, avalonIntervalMs, Date.now() + totalClockOffsetRef.current)) {
+            throw new Error("A leitura chegou após o fechamento da vela de entrada. Sinal descartado; aguardando uma nova imagem.");
+          }
           const isDuplicateAvalonAuto = Boolean(
             broker === "AVALON" &&
               (rawSinal === "COMPRA" || rawSinal === "VENDA") &&
@@ -1582,6 +1572,10 @@ export default function App() {
           ensureSignalInHistory(signalObj);
         }
       } catch (err: unknown) {
+        if (generation !== analysisGenerationRef.current) return;
+        if (broker === "AVALON" && err instanceof ReadRequestError && err.status === 429) {
+          nextAvalonReadAtRef.current = Date.now() + err.retryAfterMs;
+        }
         if (emittedQuickSignal) {
           const lockedId = emittedQuickSignal.id;
           setCurrentSignal((prev) =>
@@ -1934,7 +1928,7 @@ export default function App() {
           `${String(remMin).padStart(2, "0")}:${String(remSec).padStart(2, "0")}`
         );
 
-        if (!autoCapture || !isStreamConnected || isAnalyzing) {
+        if (!autoCapture || !isStreamConnected || isAnalyzing || Date.now() < nextAvalonReadAtRef.current) {
           return;
         }
 
