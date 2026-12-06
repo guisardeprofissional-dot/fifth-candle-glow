@@ -5,13 +5,14 @@ const DEFAULT_SETTINGS = {
   avalonDemoConfirmed: false,
   focusCanvasTab: true,
   avalonCalibration: null,
+  avalonNewOptionCalibration: null,
   minPayout: 70,
   lastExecutedCandleKey: "",
   pendingSignal: null,
   pendingResultChecks: [],
   lastOrbitBridgeAt: 0,
   lastStatusText:
-    "Extensão v1.5.5 pronta. Abra o Orbit Trader e a Pocket Option ou Avalon Broker.",
+    "Extensão v1.5.6 pronta. Abra o Orbit Trader e a Pocket Option ou Avalon Broker.",
   lastStatusAt: "",
 };
 
@@ -440,7 +441,7 @@ async function executeTradeOnBroker(signal, options = {}) {
   }
 }
 
-async function startAvalonCalibrationFlow() {
+async function startAvalonCalibrationFlow(newOption = false) {
   const avalonTabs = await chrome.tabs.query({ url: AVALON_TAB_URLS });
   if (!avalonTabs.length || !avalonTabs[0].id) {
     const status = await saveStatus(
@@ -454,11 +455,13 @@ async function startAvalonCalibrationFlow() {
     await chrome.tabs.update(targetTab.id, { active: true });
     await sendTradeToTabWithAutoInject(
       targetTab.id,
-      { type: "START_AVALON_CALIBRATION" },
+      { type: newOption ? "START_AVALON_NEW_OPTION_CALIBRATION" : "START_AVALON_CALIBRATION" },
       0
     );
     const status = await saveStatus(
-      "Calibração aberta na aba da Avalon: clique 1x em COMPRAR (Acima) e 1x em VENDER (Abaixo)."
+      newOption
+        ? "Calibração aberta: quando Nova opção estiver disponível, clique no centro do botão para gravar a posição."
+        : "Calibração aberta na aba da Avalon: clique 1x em COMPRAR (Acima) e 1x em VENDER (Abaixo)."
     );
     return { ok: true, statusText: status.lastStatusText };
   } catch {
@@ -733,6 +736,25 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message.type === "START_AVALON_CALIBRATION") {
     startAvalonCalibrationFlow().then((res) => sendResponse(res));
+    return true;
+  }
+
+  if (message.type === "START_AVALON_NEW_OPTION_CALIBRATION") {
+    startAvalonCalibrationFlow(true).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === "SAVE_AVALON_NEW_OPTION_CALIBRATION") {
+    const cal = message.calibration;
+    if (!cal || !Number.isFinite(cal.rx) || !Number.isFinite(cal.ry) ||
+        cal.rx < 0 || cal.rx > 1 || cal.ry < 0 || cal.ry > 1 ||
+        !Number.isFinite(cal.width) || !Number.isFinite(cal.height) || cal.width <= 0 || cal.height <= 0) {
+      sendResponse({ ok: false });
+      return false;
+    }
+    chrome.storage.local.set({ avalonNewOptionCalibration: cal })
+      .then(() => saveStatus("Nova opção calibrada! O clique aguarda a caixinha de resultado. Mantenha o tamanho e o zoom da tela."))
+      .then(() => sendResponse({ ok: true }));
     return true;
   }
 

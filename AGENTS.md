@@ -30,7 +30,8 @@ use the editor.
 <!-- LOVABLE:END -->
 # AGENTS
 - Orbit Trader source updates are merged into src/orbit (ts-nocheck), retaining explicit start/pause and timeframe-aligned Pocket cycles; Express API runs via src/lib/express-shim.server.ts. Why: preserve source capabilities without regressing the Lovable runtime or existing operational rules.
-- Chart analysis calls the Lovable AI Gateway via src/lib/ai-vision.server.ts (createGatewayGenAI shim replacing GoogleGenAI). Why: no Gemini key needed; keeps ported code nearly verbatim.
+- Chart analysis uses a server-only GoogleGenAI streaming adapter in src/lib/ai-vision.server.ts, with no automatic provider fallback. Why: preserve ported call sites and image batches while keeping provider credentials out of the browser.
 - Extension schedules are persisted with a Chrome alarm and a timer; execution success requires observed broker balance debit. Why: MV3 suspension and synthetic clicks must not create false execution reports.
 - The broker executor supports DOM and calibrated Avalon canvas controls; bridge injection is limited to app origins and cancellation invalidates waiting executions. Why: support both brokers without unrelated sites submitting orders or paused schedules firing.
-- Chart reads pass every supplied image through one Gateway request and discard results from an invalidated operation generation. Why: preserve Avalon zoom detail and prevent stale analysis after pause or broker changes.
+- Chart reads pass every supplied image through one provider request and discard results from an invalidated operation generation. Why: preserve Avalon zoom detail and prevent stale analysis after pause or broker changes.
+- Nova opção calibration is independent of trade-button calibration, persisted in Chrome storage and valid only at its recorded viewport size; result visibility still gates a single coordinate click. Why: avoid guessed coordinates and premature or duplicated clicks.

@@ -1,4 +1,4 @@
-import { streamResponse } from "@lovable.dev/ai-gateway";
+import { GoogleGenAI } from "@google/genai";
 
 type GeminiSchema = {
   type?: string;
@@ -26,7 +26,7 @@ function toJsonSchema(s: GeminiSchema): Record<string, unknown> {
   return out;
 }
 
-/** Vision call returning the model's JSON text (Lovable AI Gateway). */
+/** Vision call using the owner's Gemini key, with no Lovable inference fallback. */
 export async function analyzeImageJson(opts: {
   system?: string;
   prompt: string;
@@ -34,35 +34,28 @@ export async function analyzeImageJson(opts: {
   additionalImageDataUrls?: string[];
   schema: GeminiSchema;
 }): Promise<string> {
-  const stream = await streamResponse({
-    model: "openai/gpt-6-astra",
-    reasoning: { effort: "low" },
-    ...(opts.system ? { instructions: opts.system } : {}),
-    input: [
-      {
-        role: "user",
-        content: [
-          { type: "input_text", text: opts.prompt },
-          { type: "input_image", image_url: opts.imageDataUrl, detail: "auto" },
-          ...(opts.additionalImageDataUrls ?? []).map((image_url) => ({
-            type: "input_image" as const, image_url, detail: "auto" as const,
-          })),
-        ],
-      },
-    ],
-    text: {
-      format: {
-        type: "json_schema",
-        name: "orbit_result",
-        schema: toJsonSchema(opts.schema),
-        strict: true,
-      },
+  const apiKey = process.env['GOOGLE_API_KEY'];
+  if (!apiKey) throw new Error("Salve sua chave Gemini antes de iniciar a análise.");
+  const images = [opts.imageDataUrl, ...(opts.additionalImageDataUrls ?? [])].map((url) => {
+    const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
+    const mimeType = match?.[1];
+    const data = match?.[2];
+    if (!mimeType || !data) throw new Error("Imagem inválida para análise.");
+    return { inlineData: { mimeType, data } };
+  });
+  const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
+  const stream = await ai.models.generateContentStream({
+    model: "gemini-3.8-flash",
+    contents: [{ role: "user", parts: [{ text: opts.prompt }, ...images] }],
+    config: {
+      ...(opts.system ? { systemInstruction: opts.system } : {}),
+      responseMimeType: "application/json",
+      responseJsonSchema: toJsonSchema(opts.schema),
     },
   });
   let text = "";
-  for await (const ev of stream) {
-    if (ev.type === "response.output_text.delta") text += ev.delta;
-  }
+  for await (const chunk of stream) text += chunk.text ?? "";
+  if (!text) throw new Error("Gemini não retornou uma análise. Confira a disponibilidade da sua conta Google.");
   return text;
 }
 
@@ -72,7 +65,7 @@ type GenRequest = {
   config?: { systemInstruction?: string; responseSchema?: GeminiSchema };
 };
 
-/** Drop-in for the original `ai.models.generateContent` calls, routed to the Lovable AI Gateway. */
+/** Preserves the ported call sites while using the owner's Gemini account. */
 export function createGatewayGenAI() {
   return {
     models: {

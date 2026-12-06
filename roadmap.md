@@ -4,7 +4,7 @@
 - [x] Contagem de velas conforme M1, M5 ou M15
 - [x] Botão Iniciar/Pausar robô sem contagem antes do início
 - [x] Entrada na corretora sem confirmação manual
-- [x] Análise com IA da Lovable, sem chave Gemini
+- [x] Análise com chave Gemini própria, sem chamadas de IA cobradas pela Lovable
 - [x] Conferir fotos e corrigir comunicação/agendamento da extensão
 - [x] Teste manual Demo confirmado pelo usuário
 - [ ] Validar ciclo automático na Pocket Option do usuário (aguardando teste com extensão atualizada)
@@ -13,4 +13,6 @@
 - [x] Verificar atualização, download, análise e execução em ambiente controlado
 - [ ] Validar calibração Canvas e resultado de operação Avalon na conta Demo do usuário (depende da corretora aberta no navegador do usuário)
 - [ ] Eliminar a espera extra na detecção das setas da Avalon
-- [ ] Clicar automaticamente em "Nova opção" após WIN ou LOSS na Avalon
+- [x] Clicar automaticamente em "Nova opção" após a caixinha de WIN ou LOSS (verificado em ambiente controlado; confirmação na Avalon Demo incluída no teste pendente acima)
+- [x] Usar chave Gemini própria nas análises, sem chamadas de IA cobradas pela Lovable (foto analisada pelo painel)
+- [x] Adicionar calibração independente de Nova opção, preservando espera pela caixinha de resultado (18 testes passaram; clique verificado no navegador controlado)

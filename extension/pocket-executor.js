@@ -485,7 +485,7 @@
 
   let calibrationCleanup = null;
 
-  function startAvalonCalibration() {
+  function startAvalonCalibration(newOption = false) {
     if (window !== window.top) {
       return;
     }
@@ -540,6 +540,7 @@
     label.style.cssText = "font-size: 13px; line-height: 1.35;";
     label.innerHTML =
       "<strong>Calibração Avalon (1/2):</strong> Clique sobre o botão <span style='color:#34d399;font-weight:700'>COMPRAR (Acima)</span> — só grava a posição (ESC cancela).";
+    if (newOption) label.textContent = "Calibrar Nova opção: clique no centro do botão quando ele estiver disponível. Apenas grava a posição, sem executar clique (ESC cancela).";
 
     const cancelBtn = document.createElement("button");
     cancelBtn.type = "button";
@@ -599,6 +600,15 @@
       const rx = Number((x / Math.max(1, window.innerWidth)).toFixed(6));
       const ry = Number((y / Math.max(1, window.innerHeight)).toFixed(6));
 
+      if (newOption) {
+        const calibration = { rx, ry, width: window.innerWidth, height: window.innerHeight, calibratedAt: Date.now() };
+        chrome.runtime.sendMessage({ type: "SAVE_AVALON_NEW_OPTION_CALIBRATION", calibration }, (res) => {
+          if (res?.ok) avalonNewOptionCalibration = calibration;
+        });
+        cleanup();
+        return;
+      }
+
       if (step === 1) {
         callCoords = { rx, ry };
         showClickMarker(x, y, "COMPRA");
@@ -643,8 +653,12 @@
       e.stopPropagation();
       cleanup();
     });
-    overlay.addEventListener("pointerdown", recordCalibrationClick, true);
-    overlay.addEventListener("mousedown", recordCalibrationClick, true);
+    if (newOption) {
+      overlay.addEventListener("click", recordCalibrationClick, true);
+    } else {
+      overlay.addEventListener("pointerdown", recordCalibrationClick, true);
+      overlay.addEventListener("mousedown", recordCalibrationClick, true);
+    }
     window.addEventListener("keydown", onKeyDown, true);
 
     autoExpireTimer = setTimeout(() => {
@@ -683,6 +697,38 @@
   }
 
   let avalonNewOptionClicked = false;
+  let avalonNewOptionCalibration = null;
+  let newOptionCalibrationLoaded = !chrome.storage?.local;
+
+  // Read persisted calibration again after reload; never change BUY/SELL positions.
+  if (getBrokerId() === "AVALON" && chrome.storage?.local) {
+    chrome.storage.local.get(["avalonNewOptionCalibration"]).then((state) => {
+      avalonNewOptionCalibration = state.avalonNewOptionCalibration || null;
+      newOptionCalibrationLoaded = true;
+    });
+    chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes.avalonNewOptionCalibration) {
+        avalonNewOptionCalibration = changes.avalonNewOptionCalibration.newValue || null;
+      }
+    });
+  }
+
+  function clickCalibratedNewOption() {
+    const cal = avalonNewOptionCalibration;
+    if (!cal || cal.width !== window.innerWidth || cal.height !== window.innerHeight) return false;
+    const x = Math.round(cal.rx * window.innerWidth);
+    const y = Math.round(cal.ry * window.innerHeight);
+    const target = document.elementFromPoint(x, y);
+    if (!isVisible(target) || target.tagName === "IFRAME" || target.closest("#orbit-avalon-cal-overlay, #orbit-avalon-calibration-banner")) return false;
+    if (target.closest("[disabled], [aria-disabled='true']")) return false;
+    const common = { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 };
+    if (typeof PointerEvent === "function") target.dispatchEvent(new PointerEvent("pointerdown", { ...common, buttons: 1, pointerId: 1, pointerType: "mouse", isPrimary: true }));
+    target.dispatchEvent(new MouseEvent("mousedown", { ...common, buttons: 1 }));
+    if (typeof PointerEvent === "function") target.dispatchEvent(new PointerEvent("pointerup", { ...common, buttons: 0, pointerId: 1, pointerType: "mouse", isPrimary: true }));
+    target.dispatchEvent(new MouseEvent("mouseup", { ...common, buttons: 0 }));
+    target.dispatchEvent(new MouseEvent("click", { ...common, buttons: 0 }));
+    return true;
+  }
 
   function findAvalonNewOptionButton() {
     const candidates = document.querySelectorAll(
@@ -721,6 +767,7 @@
 
   function dismissFinishedAvalonResult() {
     if (getBrokerId() !== "AVALON") return;
+    if (calibrationCleanup || !newOptionCalibrationLoaded) return;
     const resultBox = findVisibleAvalonResultBox();
 
     if (!resultBox) {
@@ -728,6 +775,12 @@
       return;
     }
     if (avalonNewOptionClicked) return;
+
+    if (avalonNewOptionCalibration) {
+      // A resized window requires recalibration rather than a guessed position.
+      avalonNewOptionClicked = clickCalibratedNewOption();
+      return;
+    }
 
     const newOptionButton = findAvalonNewOptionButton();
     if (!newOptionButton) return;
@@ -757,6 +810,12 @@
 
     if (msg.type === "START_AVALON_CALIBRATION") {
       startAvalonCalibration();
+      sendResponse({ ok: true });
+      return false;
+    }
+
+    if (msg.type === "START_AVALON_NEW_OPTION_CALIBRATION") {
+      startAvalonCalibration(true);
       sendResponse({ ok: true });
       return false;
     }

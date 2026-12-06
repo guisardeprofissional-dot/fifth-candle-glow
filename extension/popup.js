@@ -13,6 +13,8 @@ document.addEventListener("DOMContentLoaded", () => {
   const elTestBuyBtn = document.getElementById("btn-test-buy");
   const elTestSellBtn = document.getElementById("btn-test-sell");
   const elCalibrateBtn = document.getElementById("btn-calibrate-avalon");
+  const elNewOptionBtn = document.getElementById("btn-calibrate-new-option");
+  const elNewOptionStatus = document.getElementById("avalon-new-option-cal-status");
 
   function renderState(state) {
     if (!state) return;
@@ -39,6 +41,9 @@ document.addEventListener("DOMContentLoaded", () => {
         ? "Conectado ✓"
         : "Aguardando (dê F5 no Orbit)";
       elBridgeStatus.style.color = isFresh ? "#34d399" : "#fbbf24";
+    }
+    if (elNewOptionStatus) {
+      elNewOptionStatus.textContent = state.avalonNewOptionCalibration ? "Calibrado ✓" : "Não calibrado";
     }
     if (elStatus) {
       const time = state.lastStatusAt ? ` (${state.lastStatusAt})` : "";
@@ -108,6 +113,13 @@ document.addEventListener("DOMContentLoaded", () => {
     );
   }
 
+  elNewOptionBtn?.addEventListener("click", () => {
+    chrome.runtime.sendMessage({ type: "START_AVALON_NEW_OPTION_CALIBRATION" }, (res) => {
+      if (elStatus) elStatus.textContent = res?.statusText || "Não foi possível abrir a calibração.";
+      if (res?.ok) setTimeout(() => window.close(), 120);
+    });
+  });
+
   elTestBuyBtn?.addEventListener("click", () => runDirectionTest("COMPRA"));
   elTestSellBtn?.addEventListener("click", () => runDirectionTest("VENDA"));
 
@@ -119,7 +131,7 @@ document.addEventListener("DOMContentLoaded", () => {
         : "";
       elStatus.textContent = `${changes.lastStatusText.newValue}${time}`;
     }
-    if (changes.avalonCalibration) {
+    if (changes.avalonCalibration || changes.avalonNewOptionCalibration) {
       chrome.runtime.sendMessage({ type: "GET_EXTENSION_STATE" }, renderState);
     }
   });
