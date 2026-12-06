@@ -704,16 +704,26 @@
     return null;
   }
 
+  // The result box ("RESULTADO (L/P)" + signed value, green or red) must itself be
+  // visible; matching text spread across the page clicked "Nova opção" too early.
+  function findVisibleAvalonResultBox() {
+    const nodes = document.querySelectorAll("div, section, aside, span, p");
+    for (const el of nodes) {
+      const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text || text.length > 60) continue;
+      if (!/RESULTADO\s*\(L\/P\)/i.test(text)) continue;
+      if (!/[+\-]\s*\$\s*\d+(?:[.,]\d+)?/.test(text)) continue;
+      if (!isVisible(el)) continue;
+      return el;
+    }
+    return null;
+  }
+
   function dismissFinishedAvalonResult() {
     if (getBrokerId() !== "AVALON") return;
-    const pageText = (document.body?.innerText || document.body?.textContent || "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const hasFinishedResult =
-      /RESULTADO\s*\(L\/P\)/i.test(pageText) &&
-      /[+\-]\s*\$\s*\d+(?:[.,]\d+)?/.test(pageText);
+    const resultBox = findVisibleAvalonResultBox();
 
-    if (!hasFinishedResult) {
+    if (!resultBox) {
       avalonNewOptionClicked = false;
       return;
     }

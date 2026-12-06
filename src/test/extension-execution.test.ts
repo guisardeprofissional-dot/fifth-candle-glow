@@ -86,6 +86,16 @@ describe("Pocket Option executor", () => {
     await vi.advanceTimersByTimeAsync(800);
     expect(clicks).not.toHaveBeenCalled();
 
+    // Result label and a value elsewhere on the page are not the result box.
+    const label = document.createElement('div');
+    label.textContent = 'RESULTADO (L/P)';
+    const balance = document.createElement('div');
+    balance.textContent = 'Saldo +$100.00 '.repeat(6);
+    document.body.append(label, balance);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(clicks).not.toHaveBeenCalled();
+    label.remove(); balance.remove();
+
     const result = document.createElement('div');
     result.className = 'result-panel';
     result.textContent = 'RESULTADO (L/P) +$8.91';
