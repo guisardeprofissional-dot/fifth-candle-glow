@@ -3,8 +3,11 @@ import { runInNewContext } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 
 const source = readFileSync("extension/pocket-executor.js", "utf8");
+const cleanupListeners: (() => void)[] = [];
 
 afterEach(() => {
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  cleanupListeners.splice(0).forEach((cleanup) => cleanup());
   vi.useRealTimers();
   vi.restoreAllMocks();
   document.body.innerHTML = "";
@@ -37,7 +40,7 @@ function setup(calibration: object | null = null) {
   let listener: ((message: object, sender: object, reply: (value: unknown) => void) => boolean) | undefined;
   const saved = vi.fn((msg: { calibration?: object }, reply?: (value: object) => void) => reply?.({ ok: true }));
   runInNewContext(source, {
-    window: win, document, HTMLElement, localStorage,
+    window: win, document, HTMLElement, localStorage, Date,
     MouseEvent: function (type: string, opts: MouseEventInit) {
       return new MouseEvent(type, { bubbles: opts.bubbles ?? false, clientX: opts.clientX ?? 0, clientY: opts.clientY ?? 0 });
     },
@@ -76,6 +79,38 @@ it("records Nova opção independently without forwarding the calibration click"
   expect(s.wrongClicks).not.toHaveBeenCalled();
 });
 
+it("captures calibration even when the broker blocks document clicks", async () => {
+  const s = setup();
+  const blocker = (event: Event) => event.stopImmediatePropagation();
+  document.addEventListener("click", blocker, true);
+  cleanupListeners.push(() => document.removeEventListener("click", blocker, true));
+  await vi.advanceTimersByTimeAsync(0);
+  s.listener({ type: "START_AVALON_NEW_OPTION_CALIBRATION" }, {}, vi.fn());
+  const overlay = document.getElementById("orbit-avalon-cal-overlay");
+  if (!overlay) throw new Error("Missing overlay");
+  overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 930, clientY: 280 }));
+  expect(s.saved).toHaveBeenCalledWith(expect.objectContaining({ type: "SAVE_AVALON_NEW_OPTION_CALIBRATION" }), expect.any(Function));
+  document.removeEventListener("click", blocker, true);
+  result();
+  await vi.advanceTimersByTimeAsync(750);
+  expect(s.clicks).toHaveBeenCalledTimes(1);
+});
+
+it("retries the newly calibrated point after a previous attempt at the wrong point", async () => {
+  const s = setup({ rx: 0.93, ry: 0.50, width: 1000, height: 800 });
+  s.hit.mockReturnValueOnce(document.getElementById("wrong") as HTMLElement);
+  result();
+  await vi.advanceTimersByTimeAsync(750);
+  expect(s.wrongClicks).toHaveBeenCalledTimes(1);
+  s.listener({ type: "START_AVALON_NEW_OPTION_CALIBRATION" }, {}, vi.fn());
+  const overlay = document.getElementById("orbit-avalon-cal-overlay");
+  if (!overlay) throw new Error("Missing overlay");
+  overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 930, clientY: 280 }));
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(s.clicks).toHaveBeenCalledTimes(1);
+  expect(s.wrongClicks).toHaveBeenCalledTimes(1);
+});
+
 it("uses the saved point once per visible result, never before the box appears", async () => {
   const s = setup({ rx: 0.93, ry: 0.35, width: 1000, height: 800 });
   await vi.advanceTimersByTimeAsync(1500);
@@ -99,4 +134,32 @@ it("does not guess another position after the viewport changes", async () => {
   expect(s.clicks).not.toHaveBeenCalled();
   expect(s.wrongClicks).not.toHaveBeenCalled();
   expect(s.hit).not.toHaveBeenCalled();
+});
+
+it("does not release or execute a point that failed to save", async () => {
+  const s = setup();
+  s.saved.mockImplementation((_msg, reply) => reply?.({ ok: false }));
+  await vi.advanceTimersByTimeAsync(0);
+  s.listener({ type: "START_AVALON_NEW_OPTION_CALIBRATION" }, {}, vi.fn());
+  const overlay = document.getElementById("orbit-avalon-cal-overlay");
+  if (!overlay) throw new Error("Missing overlay");
+  overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 930, clientY: 280 }));
+  result();
+  await vi.advanceTimersByTimeAsync(750);
+  expect(s.clicks).not.toHaveBeenCalled();
+  expect(s.hit).not.toHaveBeenCalled();
+  s.saved.mockImplementation((_msg, reply) => reply?.({ ok: true }));
+  overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: 930, clientY: 280 }));
+  await vi.advanceTimersByTimeAsync(750);
+  expect(s.clicks).toHaveBeenCalledTimes(1);
+});
+
+it("releases click interception when calibration is cancelled", async () => {
+  const s = setup();
+  await vi.advanceTimersByTimeAsync(0);
+  s.listener({ type: "START_AVALON_NEW_OPTION_CALIBRATION" }, {}, vi.fn());
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  document.getElementById("new")?.click();
+  expect(s.clicks).toHaveBeenCalledTimes(1);
+  expect(s.saved).not.toHaveBeenCalled();
 });

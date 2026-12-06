@@ -12,7 +12,7 @@ const DEFAULT_SETTINGS = {
   pendingResultChecks: [],
   lastOrbitBridgeAt: 0,
   lastStatusText:
-    "Extensão v1.5.6 pronta. Abra o Orbit Trader e a Pocket Option ou Avalon Broker.",
+    "Extensão v1.5.7 pronta. Abra o Orbit Trader e a Pocket Option ou Avalon Broker.",
   lastStatusAt: "",
 };
 
@@ -754,7 +754,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     }
     chrome.storage.local.set({ avalonNewOptionCalibration: cal })
       .then(() => saveStatus("Nova opção calibrada! O clique aguarda a caixinha de resultado. Mantenha o tamanho e o zoom da tela."))
-      .then(() => sendResponse({ ok: true }));
+      .then(() => sendResponse({ ok: true }))
+      .catch(() => sendResponse({ ok: false }));
     return true;
   }
 

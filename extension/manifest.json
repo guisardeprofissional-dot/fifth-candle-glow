@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Orbit Trader - Executor Pocket & Avalon",
-  "version": "1.5.6",
+  "version": "1.5.7",
   "description": "Conecta os sinais do Orbit Trader aos botões BUY/SELL da Pocket Option e Acima/Abaixo da Avalon Broker (DOM e Canvas) com sincronização exata.",
   "permissions": [
     "storage",
@@ -22,7 +22,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Orbit Trader Executor v1.5.6"
+    "default_title": "Orbit Trader Executor v1.5.7"
   },
   "content_scripts": [
     {

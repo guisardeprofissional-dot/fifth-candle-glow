@@ -571,6 +571,9 @@
     const cleanup = () => {
       if (autoExpireTimer) clearTimeout(autoExpireTimer);
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", blockCalibrationGesture, true);
+      window.removeEventListener("mousedown", blockCalibrationGesture, true);
+      window.removeEventListener("click", recordCalibrationClick, true);
       overlay.remove();
       banner.remove();
       calibrationCleanup = null;
@@ -580,6 +583,11 @@
       if (e.key === "Escape") {
         cleanup();
       }
+    };
+
+    const blockCalibrationGesture = (e) => {
+      if (banner.contains(e.target)) return;
+      e.stopImmediatePropagation();
     };
 
     const recordCalibrationClick = (e) => {
@@ -603,9 +611,21 @@
       if (newOption) {
         const calibration = { rx, ry, width: window.innerWidth, height: window.innerHeight, calibratedAt: Date.now() };
         chrome.runtime.sendMessage({ type: "SAVE_AVALON_NEW_OPTION_CALIBRATION", calibration }, (res) => {
-          if (res?.ok) avalonNewOptionCalibration = calibration;
+          if (!overlay.isConnected) return;
+          if (chrome.runtime.lastError || !res?.ok) {
+            label.textContent = "Não foi possível salvar. Clique novamente no centro de Nova opção ou cancele e recarregue a extensão.";
+            return;
+          }
+          avalonNewOptionCalibration = calibration;
+          // A previous attempt at the wrong point must not block the newly saved point.
+          avalonNewOptionClicked = false;
+          cleanup();
+          label.textContent = "Nova opção calibrada! Tela liberada. O clique automático aguarda a caixinha RESULTADO (L/P).";
+          banner.style.pointerEvents = "none";
+          cancelBtn.remove();
+          document.documentElement.appendChild(banner);
+          setTimeout(() => banner.remove(), 2400);
         });
-        cleanup();
         return;
       }
 
@@ -654,7 +674,11 @@
       cleanup();
     });
     if (newOption) {
-      overlay.addEventListener("click", recordCalibrationClick, true);
+      // Capture before broker document handlers can swallow the overlay click
+      // or capture the pointer. Do not forward the calibration gesture.
+      window.addEventListener("pointerdown", blockCalibrationGesture, true);
+      window.addEventListener("mousedown", blockCalibrationGesture, true);
+      window.addEventListener("click", recordCalibrationClick, true);
     } else {
       overlay.addEventListener("pointerdown", recordCalibrationClick, true);
       overlay.addEventListener("mousedown", recordCalibrationClick, true);

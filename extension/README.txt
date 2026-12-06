@@ -1,4 +1,4 @@
-ORBIT TRADER EXECUTOR (EXTENSÃO CHROME / EDGE) - v1.5.6
+ORBIT TRADER EXECUTOR (EXTENSÃO CHROME / EDGE) - v1.5.7
 
 1. Extraia todos os arquivos desta pasta em um diretório fixo do seu computador.
 2. Abra chrome://extensions no navegador e ative o "Modo do desenvolvedor".

@@ -18,3 +18,5 @@
 - [x] Adicionar calibração independente de Nova opção, preservando espera pela caixinha de resultado (18 testes passaram; clique verificado no navegador controlado)
 - [x] Corrigir erro oculto na leitura Avalon; foto reconhecida como COMPRA no monitor automático e falha reproduzida/exibida no painel
 - [ ] Reduzir demora da leitura Avalon para M1 (modelo atual ainda levou 70s; usuário escolheu mantê-lo, sem troca de modelo; depende da latência do provedor)
+
+- [x] Corrigir captura e confirmação de Nova opção e permitir recalibrar após tentativa no ponto errado (14 testes passaram; navegador com bloqueio de eventos simulado passou; confirmação na Avalon Demo continua pendente acima).

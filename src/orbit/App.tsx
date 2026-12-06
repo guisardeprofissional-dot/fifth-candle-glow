@@ -865,7 +865,7 @@ export default function App() {
   }, [extensionConnected, applyAutoTradeResult]);
 
   const isExtensionOutdated =
-    extensionConnected && extensionVersion !== "1.5.6";
+    extensionConnected && extensionVersion !== "1.5.7";
 
   const getSafePostTarget = () =>
     window.location.origin && window.location.origin !== "null"
@@ -875,7 +875,7 @@ export default function App() {
   const startAvalonCalibration = useCallback(() => {
     if (!extensionConnected) {
       setExtensionStatusText(
-        "Extensão ainda não detectada. Baixe a v1.5.6, recarregue em chrome://extensions e dê F5 aqui."
+        "Extensão ainda não detectada. Baixe a v1.5.7, recarregue em chrome://extensions e dê F5 aqui."
       );
     } else {
       setExtensionStatusText(
@@ -894,8 +894,8 @@ export default function App() {
       if (!extensionConnected) {
         setExtensionStatusText(
           isInsideIframe
-            ? "Extensão v1.5.6 não detectada neste quadro embutido. Atualize para v1.5.6 em chrome://extensions, dê F5 ou abra o Orbit Trader em Nova Aba."
-            : "Extensão v1.5.6 não detectada nesta aba. Baixe a v1.5.6, recarregue em chrome://extensions e dê F5 aqui."
+            ? "Extensão v1.5.7 não detectada neste quadro embutido. Atualize para v1.5.7 em chrome://extensions, dê F5 ou abra o Orbit Trader em Nova Aba."
+            : "Extensão v1.5.7 não detectada nesta aba. Baixe a v1.5.7, recarregue em chrome://extensions e dê F5 aqui."
         );
       } else {
         setExtensionStatusText(
@@ -922,7 +922,7 @@ export default function App() {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = "orbit-trader-extensao-v1.5.6.zip";
+      link.download = "orbit-trader-extensao-v1.5.7.zip";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
@@ -952,7 +952,7 @@ export default function App() {
       };
       if (!extensionConnected) {
         setExtensionStatusText(
-          `Sinal ${signal.sinal} gerado (${signal.horarioEntrada}), mas a extensão v1.5.6 não está conectada nesta aba — recarregue em chrome://extensions e dê F5.`
+          `Sinal ${signal.sinal} gerado (${signal.horarioEntrada}), mas a extensão v1.5.7 não está conectada nesta aba — recarregue em chrome://extensions e dê F5.`
         );
       } else {
         const brokerLabel =
@@ -2904,7 +2904,7 @@ export default function App() {
                 <div className="rounded-lg border border-orbit-warning/40 bg-orbit-warning/10 px-3 py-2 text-xs text-orbit-warning-light leading-relaxed">
                   Seu Chrome ainda está rodando uma versão antiga da extensão. Remova a antiga em{" "}
                   <span className="font-mono">chrome://extensions</span>, carregue a pasta da{" "}
-                  <strong>v1.5.6</strong> e recarregue esta página (F5).
+                  <strong>v1.5.7</strong> e recarregue esta página (F5).
                 </div>
               )}
 
@@ -2946,7 +2946,7 @@ export default function App() {
                 </div>
               </div>
 
-              <Button onClick={downloadExtension} className="w-full"><Download /><span>Baixar Extensão v1.5.6 (.ZIP)</span></Button>
+              <Button onClick={downloadExtension} className="w-full"><Download /><span>Baixar Extensão v1.5.7 (.ZIP)</span></Button>
 
               <div className="space-y-1.5">
                 <div className="text-[11px] font-medium text-orbit-muted">
