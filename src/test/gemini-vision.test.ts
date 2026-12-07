@@ -15,7 +15,7 @@ const base = { prompt: "Leia", imageDataUrl: "data:image/png;base64,YQ==", schem
 it("sends every chart to the built-in Gemini and returns streamed JSON", async () => {
   stream.mockImplementation(async function* () { yield chunk('{"sinal":'); yield chunk('"VENDA"}'); });
   const text = await analyzeImageJson({ ...base, additionalImageDataUrls: ["data:image/jpeg;base64,Yg=="] });
-  const req = stream.mock.calls[0][0];
+  const req = stream.mock.calls[0]?.[0];
   expect(req.model).toBe("google/gemini-3.8-flash");
   expect(req.messages.at(-1).content).toHaveLength(3);
   expect(text).toBe('{"sinal":"VENDA"}');
@@ -24,7 +24,7 @@ it("sends every chart to the built-in Gemini and returns streamed JSON", async (
 it("uses low reasoning and a small output for live arrow reads", async () => {
   stream.mockImplementation(async function* () { yield chunk('{"sinal":"COMPRA"}'); yield chunk("ignored"); });
   const text = await analyzeImageJson({ ...base, fastArrowRead: true, compactArrowRead: true });
-  expect(stream.mock.calls[0][0]).toMatchObject({ reasoning_effort: "low", max_tokens: 256 });
+  expect(stream.mock.calls[0]?.[0]).toMatchObject({ reasoning_effort: "low", max_tokens: 256 });
   expect(text).toBe('{"sinal":"COMPRA"}');
 });
 
