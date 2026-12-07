@@ -6,7 +6,7 @@
 - [x] Contagem de velas conforme M1, M5 ou M15
 - [x] Botão Iniciar/Pausar robô sem contagem antes do início
 - [x] Entrada na corretora sem confirmação manual
-- [x] Análise com chave Gemini própria, sem chamadas de IA cobradas pela Lovable
+- [x] Análise com a IA integrada da Lovable (Gemini)
 - [x] Conferir fotos e corrigir comunicação/agendamento da extensão
 - [x] Teste manual Demo confirmado pelo usuário
 - [ ] Validar ciclo automático na Pocket Option do usuário (aguardando teste com extensão atualizada)

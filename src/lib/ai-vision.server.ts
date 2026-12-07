@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { GatewayError, streamChatCompletion } from "@lovable.dev/ai-gateway";
 
 type GeminiSchema = {
   type?: string;
@@ -26,7 +26,7 @@ function toJsonSchema(s: GeminiSchema): Record<string, unknown> {
   return out;
 }
 
-/** Vision call using the owner's Gemini key, with no Lovable inference fallback. */
+/** Vision call through the Lovable AI Gateway (built-in Gemini, billed to workspace credits). */
 export async function analyzeImageJson(opts: {
   system?: string;
   prompt: string;
@@ -36,53 +36,46 @@ export async function analyzeImageJson(opts: {
   fastArrowRead?: boolean;
   compactArrowRead?: boolean;
 }): Promise<string> {
-  const apiKey = process.env['GOOGLE_API_KEY'];
-  if (!apiKey) throw new Error("Salve sua chave Gemini antes de iniciar a análise.");
   const images = [opts.imageDataUrl, ...(opts.additionalImageDataUrls ?? [])].map((url) => {
-    const match = /^data:(image\/[\w.+-]+);base64,([A-Za-z0-9+/=\s]+)$/.exec(url);
-    const mimeType = match?.[1];
-    const data = match?.[2];
-    if (!mimeType || !data) throw new Error("Imagem inválida para análise.");
-    return { inlineData: { mimeType, data } };
+    if (!/^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=\s]+$/.test(url)) throw new Error("Imagem inválida para análise.");
+    return { type: "image_url" as const, image_url: { url } };
   });
-  const ai = new GoogleGenAI({ apiKey, httpOptions: { retryOptions: { attempts: 1 } } });
-  const timeoutMs = opts.compactArrowRead ? 12000 : 25000;
   try {
-  const stream = await ai.models.generateContentStream({
-    model: "gemini-3.8-flash",
-    contents: [{ role: "user", parts: [{ text: opts.prompt }, ...images] }],
-    config: {
-      ...(opts.system ? { systemInstruction: opts.system } : {}),
-      responseMimeType: "application/json",
-      responseJsonSchema: toJsonSchema(opts.schema),
-      ...(opts.fastArrowRead ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW, includeThoughts: false } } : {}),
-      httpOptions: { timeout: timeoutMs },
-      abortSignal: AbortSignal.timeout(timeoutMs),
-      ...(opts.compactArrowRead ? { maxOutputTokens: 256 } : {}),
-    },
-  });
-  let text = "";
-  for await (const chunk of stream) {
-    text += chunk.text ?? "";
-    if (opts.compactArrowRead && text.trim().endsWith("}")) {
-      try {
-        JSON.parse(text);
-        // The decision is complete; do not wait for trailing stream metadata.
-        return text;
-      } catch {
-        // A partial JSON fragment is not a signal.
+    const stream = await streamChatCompletion({
+      model: "google/gemini-3.8-flash",
+      messages: [
+        ...(opts.system ? [{ role: "system" as const, content: opts.system }] : []),
+        { role: "user" as const, content: [{ type: "text" as const, text: opts.prompt }, ...images] },
+      ],
+      response_format: { type: "json_schema", json_schema: { name: "orbit_result", schema: toJsonSchema(opts.schema), strict: true } },
+      ...(opts.fastArrowRead ? { reasoning_effort: "low" as const } : {}),
+      ...(opts.compactArrowRead ? { max_tokens: 256 } : {}),
+    });
+    let text = "";
+    for await (const chunk of stream) {
+      text += chunk.choices?.[0]?.delta?.content ?? "";
+      if (opts.compactArrowRead && text.trim().endsWith("}")) {
+        try {
+          JSON.parse(text);
+          // The decision is complete; do not wait for trailing stream metadata.
+          return text;
+        } catch {
+          // A partial JSON fragment is not a signal.
+        }
       }
     }
-  }
-  if (!text) throw new Error("Gemini não retornou uma análise. Confira a disponibilidade da sua conta Google.");
-  return text;
+    if (!text) throw new Error("A IA não retornou uma análise. Tente novamente.");
+    return text;
   } catch (error) {
-    const details = error as { name?: string; status?: number; message?: string };
-    if (details.status === 429) {
-      throw Object.assign(new Error("O Google atingiu o limite de uso da sua chave Gemini. Aguarde a liberação da cota; o monitor fará uma nova tentativa."), { status: 429 });
-    }
-    if (details.name === "AbortError" || details.name === "TimeoutError" || /aborted|timed? ?out|timeout/i.test(details.message ?? "")) {
-      throw Object.assign(new Error("A leitura Gemini demorou demais. Esta leitura não gerou sinal; o monitor tentará ler a próxima imagem."), { status: 504 });
+    if (error instanceof GatewayError) {
+      if (error.httpStatus === 429) {
+        throw Object.assign(new Error("A IA atingiu o limite de uso momentâneo. O monitor fará uma nova tentativa."), { status: 429 });
+      }
+      if (error.httpStatus === 402) {
+        throw Object.assign(new Error("Os créditos de IA da Lovable acabaram. Adicione créditos para continuar as análises."), { status: 402 });
+      }
+      console.error("AI gateway error", error.code, error.httpStatus, error.ids);
+      throw Object.assign(new Error("A análise da IA falhou. Esta leitura não gerou sinal; o monitor tentará a próxima imagem."), { status: 502 });
     }
     throw error;
   }
@@ -94,7 +87,7 @@ type GenRequest = {
   config?: { systemInstruction?: string; responseSchema?: GeminiSchema; fastArrowRead?: boolean; compactArrowRead?: boolean };
 };
 
-/** Preserves the ported call sites while using the owner's Gemini account. */
+/** Preserves the ported call sites while using the Lovable AI Gateway. */
 export function createGatewayGenAI() {
   return {
     models: {
